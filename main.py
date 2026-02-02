@@ -34,12 +34,6 @@ def main():
 
     pTime = 0
     current_mode = "LOCKED"
-    
-    # Active vertical range for control (pixels)
-    # y=0 is Top, y=hCam is Bottom
-    # We want Top to be 100%, Bottom to be 0%
-    y_min = int(hCam * 0.07)  # Top margin (~7% of height)
-    y_max = int(hCam * 0.56)  # Bottom margin (~56% of height)
 
     current_vol_per = vol_control.get_volume()
     current_bright_per = bright_control.get_brightness()
@@ -77,33 +71,42 @@ def main():
             else:
                 current_mode = "LOCKED"
 
-            # EXECUTE MODE (VERTICAL SLIDER)
+            # EXECUTE MODE (FINGER FLEXION)
             if current_mode == "VOLUME":
-                # Use Index Finger Tip (8) Y-coordinate
-                y = lm_list[8][2]
+                # Use Index Finger Flexion Angle
+                flexion = detector.get_finger_angle(lm_list, 'index')
                 
-                # Visual Feedback: Draw a line indicating height
-                cv2.line(img, (0, y), (wCam, y), (0, 255, 0), 2)
-                cv2.circle(img, (lm_list[8][1], y), 10, (0, 255, 0), cv2.FILLED)
+                # Visual Feedback: Draw circle on index fingertip
+                index_tip = lm_list[8]
+                cv2.circle(img, (index_tip[1], index_tip[2]), 15, (0, 255, 0), cv2.FILLED)
+                
+                # Display flexion percentage
+                cv2.putText(img, f'{int(flexion)}%', (index_tip[1] + 20, index_tip[2]), 
+                           cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0), 2)
 
-                # Map Y to 0-100 (Inverted: Small Y = High Val)
-                target_vol = np.interp(y, [y_min, y_max], [100, 0])
+                # Map flexion to volume (inverted: extended = 100%, bent = 0%)
+                target_vol = 100 - flexion
                 target_vol = np.clip(target_vol, 0, 100)
                 
                 smooth_vol = vol_smoother.get_value(target_vol)
                 vol_control.set_volume(smooth_vol)
                 current_vol_per = smooth_vol
 
+
             elif current_mode == "BRIGHTNESS":
-                # Use Middle Finger Tip (12) Y-coordinate
-                y = lm_list[12][2]
+                # Use Middle Finger Flexion Angle
+                flexion = detector.get_finger_angle(lm_list, 'middle')
 
                 # Visual Feedback
-                cv2.line(img, (0, y), (wCam, y), (0, 255, 255), 2)
-                cv2.circle(img, (lm_list[12][1], y), 10, (0, 255, 255), cv2.FILLED)
+                middle_tip = lm_list[12]
+                cv2.circle(img, (middle_tip[1], middle_tip[2]), 15, (0, 255, 255), cv2.FILLED)
+                
+                # Display flexion percentage
+                cv2.putText(img, f'{int(flexion)}%', (middle_tip[1] + 20, middle_tip[2]), 
+                           cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 255), 2)
 
-                # Map Y to 0-100
-                target_bright = np.interp(y, [y_min, y_max], [100, 0])
+                # Map flexion to brightness (inverted: extended = 100%, bent = 0%)
+                target_bright = 100 - flexion
                 target_bright = np.clip(target_bright, 0, 100)
                 
                 smooth_bright = bright_smoother.get_value(target_bright)
@@ -135,7 +138,7 @@ def main():
         pTime = cTime
         cv2.putText(img, f'FPS: {int(fps)}', (int(wCam * 0.481), int(hCam * 0.056)), cv2.FONT_HERSHEY_PLAIN, 1.5, (100, 255, 100), 2)
 
-        cv2.imshow("GestControl Vertical", img)
+        cv2.imshow("GestControl Flexion", img)
         if cv2.waitKey(1) & 0xFF == ord('q'):
             break
 

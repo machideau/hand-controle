@@ -1,6 +1,7 @@
 import cv2
 import mediapipe as mp
 import math
+import numpy as np
 
 class HandDetector:
     def __init__(self, mode=False, max_hands=1, detection_con=0.5, track_con=0.5):
@@ -84,6 +85,71 @@ class HandDetector:
             cv2.circle(img, (cx, cy), r, (0, 0, 255), cv2.FILLED)
 
         return length, img, [x1, y1, x2, y2, cx, cy]
+
+    def get_finger_angle(self, lm_list, finger_name):
+        """
+        Calculate the flexion angle of a specific finger.
+        Returns a percentage (0-100) where:
+        - 0% = Finger fully extended (straight)
+        - 100% = Finger fully bent (curled)
+        
+        :param lm_list: List of landmarks
+        :param finger_name: 'index' or 'middle'
+        :return: Flexion percentage (0-100)
+        """
+        if len(lm_list) == 0:
+            return 0
+        
+        # Define landmarks for each finger
+        # Format: [MCP (knuckle), PIP (middle joint), TIP (fingertip)]
+        finger_landmarks = {
+            'index': [5, 6, 8],
+            'middle': [9, 10, 12]
+        }
+        
+        if finger_name not in finger_landmarks:
+            return 0
+        
+        mcp_id, pip_id, tip_id = finger_landmarks[finger_name]
+        
+        # Get coordinates
+        x1, y1 = lm_list[mcp_id][1], lm_list[mcp_id][2]
+        x2, y2 = lm_list[pip_id][1], lm_list[pip_id][2]
+        x3, y3 = lm_list[tip_id][1], lm_list[tip_id][2]
+        
+        # Calculate angle using vectors
+        # Vector from PIP to MCP
+        v1 = [x1 - x2, y1 - y2]
+        # Vector from PIP to TIP
+        v2 = [x3 - x2, y3 - y2]
+        
+        # Calculate angle using dot product
+        dot_product = v1[0] * v2[0] + v1[1] * v2[1]
+        mag_v1 = math.sqrt(v1[0]**2 + v1[1]**2)
+        mag_v2 = math.sqrt(v2[0]**2 + v2[1]**2)
+        
+        if mag_v1 == 0 or mag_v2 == 0:
+            return 0
+        
+        cos_angle = dot_product / (mag_v1 * mag_v2)
+        # Clamp to [-1, 1] to avoid math domain errors
+        cos_angle = max(-1, min(1, cos_angle))
+        
+        angle_rad = math.acos(cos_angle)
+        angle_deg = math.degrees(angle_rad)
+        
+        # Map angle to percentage
+        # Fully extended: ~180° -> 0%
+        # Fully bent: ~60° -> 100%
+        # We use inverse mapping: smaller angle = more bent = higher percentage
+        min_angle = 60  # Fully bent
+        max_angle = 180  # Fully extended
+        
+        # Invert so that extended = 0%, bent = 100%
+        flexion_percentage = np.interp(angle_deg, [min_angle, max_angle], [100, 0])
+        flexion_percentage = np.clip(flexion_percentage, 0, 100)
+        
+        return flexion_percentage
 
     def fingers_up(self, lm_list):
         fingers = []
